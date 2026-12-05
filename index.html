@@ -1329,6 +1329,26 @@ function startApp() {
   cargarSlaConfig();
   cargarCatalogo();
   loadProyectos();
+  suscribirCambios();
+}
+
+// Tiempo real: si alguien cambia un proyecto (desde aquí, otra computadora o Tecnoden One),
+// la lista se actualiza sola. El panel que tengas abierto no se toca; solo se refresca su bitácora.
+function suscribirCambios() {
+  let espera = null;
+  const recargar = () => { clearTimeout(espera); espera = setTimeout(loadProyectos, 600); };
+  const bitacora = (cambio) => {
+    const id = (cambio.new && cambio.new.proyecto_id) || (cambio.old && cambio.old.proyecto_id);
+    if (currentDrawerId && String(id) === String(currentDrawerId)) cargarBitacoras(currentDrawerId);
+  };
+  supa.channel('produccion-tiempo-real')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'proyectos' }, recargar)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'proyecto_comentarios_general' }, bitacora)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'proyecto_comentarios_cfe' }, bitacora)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'sla_config' }, () => cargarSlaConfig())
+    .subscribe();
+  // Al volver a la pestaña (o si el celular estuvo dormido) se recarga por si se perdió algún aviso
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recargar(); });
 }
 
 // Oculta partes de la UI según el rol del usuario (ej. Adrian: solo Trámite CFE; Juan: solo Instalación)
